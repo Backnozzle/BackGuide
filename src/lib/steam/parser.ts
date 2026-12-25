@@ -1,8 +1,25 @@
 import * as cheerio from 'cheerio';
-import sanitizeHtml from 'sanitize-html';
 import { buildFullMarkdown, htmlToMarkdown } from '../converter/markdown';
 import { buildSteamGuideUrl } from './validator';
 import type { GuideSection, ParsedGuide } from '../types/guide';
+
+const ALLOWED_TAGS = new Set([
+  'h1', 'h2', 'h3', 'h4', 'p', 'br', 'hr',
+  'strong', 'b', 'em', 'i', 'u', 's', 'blockquote',
+  'ul', 'ol', 'li', 'pre', 'code',
+  'table', 'thead', 'tbody', 'tr', 'th', 'td',
+  'a', 'img', 'div', 'span',
+]);
+
+const ALLOWED_ATTRIBUTES: Record<string, Set<string>> = {
+  a: new Set(['href', 'title', 'target', 'rel', 'class']),
+  img: new Set(['src', 'alt', 'title', 'width', 'height', 'class']),
+};
+
+function isSafeUrl(url: string): boolean {
+  const trimmed = url.trim().toLowerCase();
+  return trimmed.startsWith('http://') || trimmed.startsWith('https://');
+}
 
 function normalizeSteamTables($: cheerio.CheerioAPI) {
   $('.bb_table').each((_, tableEl) => {
@@ -33,21 +50,40 @@ function normalizeSteamTables($: cheerio.CheerioAPI) {
 }
 
 function cleanHtml(dirty: string): string {
-  return sanitizeHtml(dirty, {
-    allowedTags: [
-      'h1', 'h2', 'h3', 'h4', 'p', 'br', 'hr',
-      'strong', 'b', 'em', 'i', 'u', 's', 'blockquote',
-      'ul', 'ol', 'li', 'pre', 'code',
-      'table', 'thead', 'tbody', 'tr', 'th', 'td',
-      'a', 'img', 'div', 'span',
-    ],
-    allowedAttributes: {
-      a: ['href', 'title', 'target', 'rel'],
-      img: ['src', 'alt', 'title', 'width', 'height'],
-      '*': ['class'],
-    },
-    allowedSchemes: ['http', 'https'],
+  const $ = cheerio.load(dirty, null, false);
+
+  $('script, style, iframe, object, embed, form, input, button, textarea, select, link, meta').remove();
+
+  $('*').each((_, el) => {
+    if (el.type !== 'tag') return;
+
+    const tagName = el.tagName.toLowerCase();
+    const $el = $(el);
+
+    if (!ALLOWED_TAGS.has(tagName)) {
+      $el.replaceWith($el.contents());
+      return;
+    }
+
+    const attribs = el.attribs || {};
+    const allowedForTag = ALLOWED_ATTRIBUTES[tagName];
+
+    for (const attr of Object.keys(attribs)) {
+      const lowerAttr = attr.toLowerCase();
+      const isAllowed = allowedForTag ? allowedForTag.has(lowerAttr) : lowerAttr === 'class';
+
+      if (!isAllowed) {
+        $el.removeAttr(attr);
+        continue;
+      }
+
+      if ((lowerAttr === 'href' || lowerAttr === 'src') && !isSafeUrl(attribs[attr] || '')) {
+        $el.removeAttr(attr);
+      }
+    }
   });
+
+  return $.html();
 }
 
 export function parseSteamGuide(id: string, html: string): ParsedGuide {
