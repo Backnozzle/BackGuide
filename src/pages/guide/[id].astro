@@ -1,0 +1,178 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import ExportToolbar from "../../components/ExportToolbar.astro";
+import { fetchSteamGuideHtml } from "../../lib/steam/fetcher";
+import { parseSteamGuide } from "../../lib/steam/parser";
+
+const { id } = Astro.params;
+
+if (!id || !/^\d+$/.test(id)) {
+    return Astro.redirect("/");
+}
+
+let guide = null;
+let errorMessage = "";
+
+try {
+    const html = await fetchSteamGuideHtml(id);
+    guide = parseSteamGuide(id, html);
+    // Caché en CDN de Vercel: 1 hora fresca, sirve vieja hasta 24h mientras revalida
+    Astro.response.headers.set(
+        "Cache-Control",
+        "public, s-maxage=3600, stale-while-revalidate=86400",
+    );
+} catch (err) {
+    errorMessage =
+        err instanceof Error ? err.message : "No se pudo cargar la guía.";
+}
+
+const hasToc = guide !== null && guide.sections.length > 1;
+---
+
+<Layout title={guide ? `${guide.title} — BackGuide` : "Error — BackGuide"}>
+    <main
+        class={`${hasToc ? "max-w-6xl" : "max-w-4xl"} mx-auto px-5 py-8 sm:py-10`}
+    >
+        {errorMessage || !guide ? (
+            <div class="max-w-4xl mx-auto rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] p-8 text-center">
+                <h1 class="text-xl font-bold mb-2">
+                    No se pudo cargar la guía
+                </h1>
+                <p class="text-sm text-[var(--color-text-muted)] mb-6">
+                    {errorMessage || "La guía no existe o es privada."}
+                </p>
+                <a
+                    href="/"
+                    class="inline-block px-5 py-2.5 rounded-xl bg-[var(--color-surface-subtle)] border border-[var(--color-border)] text-sm font-medium hover:bg-[var(--color-surface-hover)] transition-colors"
+                >
+                    Volver al inicio
+                </a>
+            </div>
+        ) : (
+            <>
+                <ExportToolbar
+                    id={guide.id}
+                    title={guide.title}
+                    markdown={guide.markdown}
+                    sourceUrl={guide.sourceUrl}
+                />
+
+                <div
+                    class={
+                        hasToc
+                            ? "flex flex-col lg:flex-row lg:items-start gap-6 lg:gap-8"
+                            : ""
+                    }
+                >
+                    {hasToc && (
+                        <aside class="no-print w-full lg:w-64 lg:shrink-0 lg:sticky lg:top-24 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] p-5">
+                            <h2 class="text-xs font-mono uppercase tracking-wider text-[var(--color-text-muted)] mb-3 px-2.5">
+                                Contenido
+                            </h2>
+                            <nav aria-label="Índice de la guía">
+                                <ul class="space-y-0.5 text-sm">
+                                    {guide.sections.map((section, index) => (
+                                        <li>
+                                            <a
+                                                href={`#section-${index}`}
+                                                class="block px-2.5 py-1.5 rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)] transition-colors leading-snug"
+                                            >
+                                                {section.title ||
+                                                    `Sección ${index + 1}`}
+                                            </a>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </nav>
+                        </aside>
+                    )}
+
+                    <article class="guide-shell flex-1 min-w-0 rounded-3xl bg-[var(--color-surface)] border border-[var(--color-border)] p-6 sm:p-10">
+                        <header class="border-b border-[var(--color-border)] pb-6 mb-8">
+                            {guide.game && (
+                                <p class="text-xs font-mono text-[var(--color-accent)] mb-2">
+                                    {guide.game}
+                                </p>
+                            )}
+                            <h1 class="text-3xl sm:text-4xl font-bold tracking-tight mb-3">
+                                {guide.title}
+                            </h1>
+                            <p class="text-sm text-[var(--color-text-muted)]">
+                                Por{" "}
+                                <span class="font-medium text-[var(--color-text)]">
+                                    {guide.author}
+                                </span>
+                            </p>
+                        </header>
+
+                        <div class="guide-content space-y-10">
+                            {guide.sections.map((section, index) => (
+                                <section
+                                    id={`section-${index}`}
+                                    class="guide-section scroll-mt-24"
+                                >
+                                    {section.title && (
+                                        <h2 class="text-2xl font-bold border-b border-[var(--color-border)] pb-2 mb-4">
+                                            {section.title}
+                                        </h2>
+                                    )}
+                                    <div set:html={section.html} />
+                                </section>
+                            ))}
+                        </div>
+                    </article>
+                </div>
+
+                <script
+                    id="guide-meta-data"
+                    type="application/json"
+                    set:html={JSON.stringify({
+                        id: guide.id,
+                        title: guide.title,
+                        game: guide.game,
+                        author: guide.author,
+                    })}
+                />
+                <script>
+                    const STORAGE_KEY = "backguide_history";
+                    const MAX_ITEMS = 12;
+                    const metaEl = document.getElementById("guide-meta-data");
+
+                    if (metaEl?.textContent) {
+                        try {
+                            const current = JSON.parse(metaEl.textContent) as {
+                                id: string;
+                                title: string;
+                                game: string;
+                                author: string;
+                            };
+                            const raw = localStorage.getItem(STORAGE_KEY);
+                            const existing = raw ? JSON.parse(raw) : [];
+                            const list = Array.isArray(existing)
+                                ? existing
+                                : [];
+
+                            const filtered = list.filter(
+                                (item) =>
+                                    item &&
+                                    typeof item.id === "string" &&
+                                    item.id !== current.id,
+                            );
+                            filtered.unshift({
+                                ...current,
+                                savedAt: new Date().toISOString(),
+                            });
+
+                            localStorage.setItem(
+                                STORAGE_KEY,
+                                JSON.stringify(filtered.slice(0, MAX_ITEMS)),
+                            );
+                        } catch {
+                            // Ignorar si localStorage está bloqueado o corrupto
+                        }
+                    }
+                </script>
+            </>
+        )}
+    </main>
+</Layout>

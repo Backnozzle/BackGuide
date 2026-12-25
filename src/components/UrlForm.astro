@@ -1,0 +1,73 @@
+---
+import Icon from "./Icon.astro";
+---
+
+<form id="convert-form" class="w-full max-w-2xl">
+    <div class="flex flex-col sm:flex-row gap-2.5 p-1.5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] focus-within:border-[var(--color-accent)] transition-colors">
+        <div class="flex items-center gap-2.5 flex-1 pl-3 pr-1">
+            <Icon
+                name="link"
+                class="w-4 h-4 text-[var(--color-text-muted)] shrink-0"
+            />
+            <input
+                id="steam-url"
+                name="url"
+                type="url"
+                required
+                placeholder="steamcommunity.com/sharedfiles/filedetails/?id=..."
+                class="w-full py-2.5 bg-transparent text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]/60 focus:outline-none font-mono"
+            />
+        </div>
+        <button
+            id="submit-btn"
+            type="submit"
+            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--color-surface-subtle)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] text-sm font-medium transition-colors cursor-pointer disabled:opacity-60"
+        >
+            Convertir
+        </button>
+    </div>
+    <p id="form-error" class="text-sm text-rose-700 mt-2.5 hidden"></p>
+</form>
+
+<script>
+    const form = document.getElementById(
+        "convert-form",
+    ) as HTMLFormElement | null;
+    const input = document.getElementById(
+        "steam-url",
+    ) as HTMLInputElement | null;
+    const btn = document.getElementById(
+        "submit-btn",
+    ) as HTMLButtonElement | null;
+    const errorEl = document.getElementById("form-error");
+
+    form?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!input || !btn || !errorEl) return;
+
+        errorEl.classList.add("hidden");
+        btn.disabled = true;
+        const original = btn.textContent;
+        btn.textContent = "Convirtiendo...";
+
+        try {
+            const response = await fetch("/api/convert", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url: input.value.trim() }),
+            });
+
+            const data = await response.json();
+            if (!response.ok)
+                throw new Error(data.error || "No se pudo convertir la guía");
+
+            window.location.href = `/guide/${data.id}`;
+        } catch (err) {
+            errorEl.textContent =
+                err instanceof Error ? err.message : "Error inesperado";
+            errorEl.classList.remove("hidden");
+            btn.disabled = false;
+            btn.textContent = original;
+        }
+    });
+</script>

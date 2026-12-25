@@ -1,0 +1,40 @@
+---
+import "../styles/global.css";
+import Footer from "../components/Footer.astro";
+
+interface Props {
+    title?: string;
+}
+
+const { title = "BackGuide" } = Astro.props;
+---
+
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="referrer" content="no-referrer" />
+        <meta
+            name="description"
+            content="Lee y exporta guías públicas de Steam a Markdown o PDF de forma limpia."
+        />
+        <meta property="og:title" content={title} />
+        <meta
+            property="og:description"
+            content="Lee y exporta guías públicas de Steam a Markdown o PDF."
+        />
+        <meta property="og:type" content="website" />
+        <title>{title}</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body class="min-h-screen antialiased">
+        <slot />
+        <Footer />
+    </body>
+</html>

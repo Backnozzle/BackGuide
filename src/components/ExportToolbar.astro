@@ -1,0 +1,108 @@
+---
+import Icon from "./Icon.astro";
+
+interface Props {
+    id: string;
+    title: string;
+    markdown: string;
+    sourceUrl: string;
+}
+
+const { id, title, markdown, sourceUrl } = Astro.props;
+const safeFilename =
+    title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gi, "-")
+        .replace(/^-|-$/g, "") || `guia-${id}`;
+---
+
+<div class="no-print sticky top-4 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--color-surface)]/95 backdrop-blur border border-[var(--color-border)] px-3 py-2 mb-8">
+    <a
+        href="/"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+    >
+        <Icon name="arrow-left" class="w-4 h-4" />
+        Inicio
+    </a>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+        <button
+            id="copy-md-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium border border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer"
+        >
+            <Icon name="copy" class="w-4 h-4" />
+            Copiar
+        </button>
+
+        <button
+            id="download-md-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium bg-[var(--color-bg)] hover:bg-[var(--color-surface-subtle)] border border-[var(--color-border)] transition-colors cursor-pointer"
+        >
+            <Icon name="download" class="w-4 h-4" />
+            Markdown
+        </button>
+
+        <button
+            id="print-pdf-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium border border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer"
+        >
+            <Icon name="print" class="w-4 h-4" />
+            PDF
+        </button>
+
+        <a
+            href={sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+            aria-label="Abrir en Steam"
+        >
+            <Icon name="external" class="w-4 h-4" />
+        </a>
+    </div>
+</div>
+
+<script
+    id="guide-export-data"
+    type="application/json"
+    set:html={JSON.stringify({ filename: `${safeFilename}.md`, markdown })}
+/>
+<script>
+    const dataEl = document.getElementById("guide-export-data");
+    const copyBtn = document.getElementById("copy-md-btn");
+    const downloadBtn = document.getElementById("download-md-btn");
+    const printBtn = document.getElementById("print-pdf-btn");
+
+    if (dataEl?.textContent) {
+        const payload = JSON.parse(dataEl.textContent) as {
+            filename: string;
+            markdown: string;
+        };
+
+        copyBtn?.addEventListener("click", async () => {
+            await navigator.clipboard.writeText(payload.markdown);
+            const original = copyBtn.innerHTML;
+            copyBtn.textContent = "Copiado";
+            setTimeout(() => {
+                copyBtn.innerHTML = original;
+            }, 1400);
+        });
+
+        downloadBtn?.addEventListener("click", () => {
+            const blob = new Blob([payload.markdown], {
+                type: "text/markdown;charset=utf-8",
+            });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = payload.filename;
+            link.click();
+            URL.revokeObjectURL(url);
+        });
+    }
+
+    printBtn?.addEventListener("click", () => window.print());
+</script>

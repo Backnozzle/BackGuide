@@ -1,0 +1,152 @@
+---
+import Layout from "../layouts/Layout.astro";
+import UrlForm from "../components/UrlForm.astro";
+import Icon from "../components/Icon.astro";
+---
+
+<Layout title="BackGuide">
+    <main class="max-w-4xl mx-auto px-6 py-16 sm:py-24">
+        <header class="mb-16">
+            <div class="flex items-center gap-2.5 mb-8">
+                <span class="font-semibold tracking-tight text-xl">
+                    BackGuide
+                </span>
+            </div>
+
+            <h1 class="text-4xl sm:text-5xl font-bold leading-[1.1] max-w-2xl mb-4">
+                Guías de Steam, limpias y listas para guardar.
+            </h1>
+
+            <p class="text-base text-[var(--color-text-muted)] max-w-xl mb-8">
+                Pega el enlace de cualquier guía pública para leerla sin ruido,
+                descargarla en Markdown o imprimirla como PDF.
+            </p>
+
+            <UrlForm />
+        </header>
+
+        <section class="border-t border-[var(--color-border)] pt-10">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-xl font-semibold">Tus guías recientes</h2>
+                <button
+                    id="clear-history-btn"
+                    type="button"
+                    class="hidden text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors cursor-pointer"
+                >
+                    Limpiar historial
+                </button>
+            </div>
+
+            <p
+                id="empty-history"
+                class="text-sm text-[var(--color-text-muted)]"
+            >
+                Las guías que conviertas aparecerán guardadas aquí solo en tu
+                navegador.
+            </p>
+
+            <div
+                id="history-grid"
+                class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3"
+            ></div>
+        </section>
+    </main>
+
+    <script>
+        const STORAGE_KEY = "backguide_history";
+        const grid = document.getElementById("history-grid");
+        const emptyEl = document.getElementById("empty-history");
+        const clearBtn = document.getElementById("clear-history-btn");
+
+        function renderHistory() {
+            if (!grid || !emptyEl || !clearBtn) return;
+            grid.innerHTML = "";
+
+            let items: Array<{
+                id: string;
+                title: string;
+                game?: string;
+                author?: string;
+            }> = [];
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                if (Array.isArray(parsed)) {
+                    items = parsed.filter(
+                        (x) =>
+                            x &&
+                            typeof x.id === "string" &&
+                            /^\d+$/.test(x.id) &&
+                            typeof x.title === "string",
+                    );
+                }
+            } catch {
+                items = [];
+            }
+
+            if (items.length === 0) {
+                grid.classList.add("hidden");
+                clearBtn.classList.add("hidden");
+                emptyEl.classList.remove("hidden");
+                return;
+            }
+
+            emptyEl.classList.add("hidden");
+            grid.classList.remove("hidden");
+            clearBtn.classList.remove("hidden");
+
+            for (const guide of items) {
+                const card = document.createElement("a");
+                card.href = `/guide/${guide.id}`;
+                card.className =
+                    "group relative block rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] p-5 transition-all duration-200 hover:border-[var(--color-accent)]/60 hover:-translate-y-0.5";
+
+                const topRow = document.createElement("div");
+                topRow.className =
+                    "flex items-center justify-between gap-2 mb-1.5";
+
+                if (guide.game) {
+                    const gameEl = document.createElement("p");
+                    gameEl.className =
+                        "text-xs font-mono text-[var(--color-accent)] truncate";
+                    gameEl.textContent = guide.game;
+                    topRow.appendChild(gameEl);
+                } else {
+                    topRow.appendChild(document.createElement("span"));
+                }
+
+                const arrow = document.createElement("span");
+                arrow.className =
+                    "text-[var(--color-accent)] opacity-0 -translate-x-1 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0 shrink-0";
+                arrow.setAttribute("aria-hidden", "true");
+                arrow.innerHTML = `
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        `;
+                topRow.appendChild(arrow);
+                card.appendChild(topRow);
+
+                const titleEl = document.createElement("h3");
+                titleEl.className = "text-base font-semibold leading-snug mb-2";
+                titleEl.textContent = guide.title;
+                card.appendChild(titleEl);
+
+                const authorEl = document.createElement("p");
+                authorEl.className = "text-xs text-[var(--color-text-muted)]";
+                authorEl.textContent = guide.author || "Desconocido";
+                card.appendChild(authorEl);
+
+                grid.appendChild(card);
+            }
+        }
+
+        clearBtn?.addEventListener("click", () => {
+            localStorage.removeItem(STORAGE_KEY);
+            renderHistory();
+        });
+
+        renderHistory();
+    </script>
+</Layout>
